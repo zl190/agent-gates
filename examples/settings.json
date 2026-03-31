@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit",
+        "hooks": ["bash ./hooks/diagnosis-gate.sh"]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": ["bash ./hooks/test-gate.sh"]
+      }
+    ]
+  }
+}
