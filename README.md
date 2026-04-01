@@ -3,65 +3,41 @@
 [![License](https://img.shields.io/github/license/zl190/agent-gates?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12+-blue?style=flat-square)](https://python.org)
 
-Semantic quality gates for AI coding agents. Not regex rules — LLM-evaluated checkpoints that understand your project context.
+Quality gates for AI coding agents. Structural enforcement built in, semantic evaluation via LLM.
 
 ## Why
 
 AI coding tools make you fast. Nobody built the quality layer that keeps fast from becoming reckless.
 
-The research is clear:
-
 | Finding | Source |
 |---------|--------|
-| Iterative LLM refinement increases vulnerabilities monotonically (+37.6%) | Shukla, Joshi & Syed 2025 ([arXiv:2506.11022](https://arxiv.org/abs/2506.11022)) |
-| AI-assisted developers 19% slower while believing 20% faster (39pp gap) | Becker et al. / METR 2025 ([arXiv:2507.09089](https://arxiv.org/abs/2507.09089)) |
-| Copilot produces vulnerable code in ~40% of security-relevant scenarios | Pearce et al. / IEEE S&P 2022 |
+| Iterative LLM refinement increases vulnerabilities monotonically | Shukla, Joshi & Syed 2025 ([arXiv:2506.11022](https://arxiv.org/abs/2506.11022)) |
+| AI-assisted developers 19% slower while believing 20% faster | Becker et al. / METR 2025 ([arXiv:2507.09089](https://arxiv.org/abs/2507.09089)) |
+| Copilot vulnerable in ~40% of security-relevant scenarios | Pearce et al. / IEEE S&P 2022 ([doi:10.1109/SP46215.2023.10179324](https://doi.org/10.1109/SP46215.2023.10179324)) |
 | Pass@1 doesn't correlate with code quality | Sabra et al. 2025 ([arXiv:2508.14727](https://arxiv.org/abs/2508.14727)) |
 | Greedy self-improvement provably suboptimal without external signal | Tang et al. / NeurIPS 2024 ([arXiv:2405.17503](https://arxiv.org/abs/2405.17503)) |
-| Multi-round fixing degrades code quality after first correction | Liu et al. / IEEE TSE 2024 |
-| 25%+ AI adoption → 7.2% drop in deployment stability | Google DORA Report 2024 |
-| Models trained on own output collapse | Shumailov et al. / Nature 2024 |
+| Models trained on own output collapse | Shumailov et al. / Nature 2024 ([doi:10.1038/s41586-024-07566-y](https://doi.org/10.1038/s41586-024-07566-y)) |
 
-The pattern: each iteration **looks** like progress. The vulnerability count goes up. Developers can't tell. Benchmarks can't measure it. Greedy refinement converges on local optima that feel like improvement.
-
-**Quality gates are the missing external signal.** Not static analysis — semantic checkpoints that an LLM evaluates against your project's actual requirements.
+**Quality gates are the missing external signal.**
 
 ## Quick Start
 
 ### Option A: CLAUDE.md rules (zero install)
 
-Copy [`examples/CLAUDE.md`](examples/CLAUDE.md) into your project's `.claude/` directory. Claude Code will self-enforce five gates:
+Copy one file. Claude Code self-enforces five gates:
 
 ```bash
 cp examples/CLAUDE.md .claude/CLAUDE.md
 ```
 
-That's it. Claude will now block itself from editing without diagnosis, committing without tests, and merging without evidence.
-
 ### Option B: Claude Code hooks (enforced)
 
-Add hooks to your `.claude/settings.json`:
-
-```json
-{
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Edit",
-        "hooks": ["bash ./hooks/diagnosis-gate.sh"]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Bash",
-        "hooks": ["bash ./hooks/test-gate.sh"]
-      }
-    ]
-  }
-}
+```bash
+cp -r hooks/ ./hooks/
+# Add to .claude/settings.json — see examples/settings.json
 ```
 
-### Option C: Python pipeline (programmatic)
+### Option C: Python library
 
 ```bash
 pip install agent-gates
@@ -78,10 +54,10 @@ pipeline = Pipeline([
 
 storage = {
     "spec": "Add retry logic to API client",
-    "diagnosis": "Timeout errors because connection pool exhausted under load",
+    "diagnosis": "Timeout errors — connection pool exhausted under concurrent load",
     "qc_report": {"verdict": "PASS"},
 }
-pipeline.run(storage)  # All gates pass → proceeds
+pipeline.run(storage)  # All gates pass
 ```
 
 ## Five Gates
@@ -90,58 +66,81 @@ pipeline.run(storage)  # All gates pass → proceeds
 |------|------|---------------|
 | **Spec** | Before coding | A specification exists and the task traces back to it |
 | **Test** | Before accepting fix | Tests cover the specific behavior being changed |
-| **Diagnosis** | Before bug fix | Root cause identified ("X because Y"), not just symptoms |
+| **Diagnosis** | Before bug fix | Root cause identified with sufficient detail (min 20 chars) |
 | **QC** | After code written | Independent review verdict is PASS |
-| **Evidence** | Before merge | Evidence beyond "tests pass" — edge cases verified, actual output confirmed |
+| **Evidence** | Before merge | Evidence beyond "tests pass" — edge cases verified |
 
-Each gate answers one question. Together they break the iterative degradation loop the research describes.
+The built-in gates are **structural checks**: they verify presence, format, and minimum substance. They catch "you skipped a step" — not "your reasoning is wrong."
 
-### Why semantic, not syntactic
+## Semantic evaluation with LLMGate
 
-A CI check tells you a function lacks a docstring. A semantic gate tells you a function's error handling contradicts the project's stated error philosophy. The first is a style nit. The second is a defect.
+For checks that require understanding context, use `LLMGate` with your own evaluation function:
 
-Traditional linting is pattern matching — rigid, language-specific, context-free. Agent-gates are LLM-evaluated — they read your project's quality definition and evaluate against it. Same gate works on Python, English prose, or a Chinese research report.
+```python
+from agent_gates import LLMGate
+
+def eval_diagnosis(storage: dict) -> tuple[bool, str]:
+    import anthropic
+    client = anthropic.Anthropic()
+    diagnosis = storage.get("diagnosis", "")
+    resp = client.messages.create(
+        model="claude-sonnet-4-6",
+        max_tokens=200,
+        messages=[{"role": "user", "content":
+            f"Does this diagnosis identify a root cause (not just symptoms)? "
+            f"Answer PASS or FAIL with one sentence.\n\n{diagnosis}"
+        }],
+    )
+    text = resp.content[0].text
+    passed = text.strip().upper().startswith("PASS")
+    return (passed, text)
+
+gate = LLMGate(eval_fn=eval_diagnosis)
+passed, reason = gate.check(storage)
+```
+
+This is where "semantic" becomes real. The LLM reads your project context — a semantic gate can tell you that a function's error handling contradicts the project's stated error philosophy. A linter can only tell you the function exists.
 
 ```
-Traditional: if "because" in text        → rigid (English only, literal match)
-Semantic:    "Does this explain root cause?" → flexible (any language, any format)
+Structural (built-in):  "Does a diagnosis exist with >20 chars?"
+Semantic (LLMGate):     "Does this diagnosis identify a root cause?"
 ```
+
+Both are useful. Structural gates are free and fast. Semantic gates cost tokens but catch what structural gates can't.
 
 ## How It Works
 
 Three patterns, ~150 lines of Python:
 
-- **Operator** — `run(storage, input_key, output_key)`. Universal interface for any pipeline step.
-- **Registry** — `@REGISTRY.register`. Name-based discovery. No import paths.
-- **Pipeline** — Chain operators with gate enforcement. Procedure as code.
-
-Gates are operators that raise `GateError` when conditions aren't met. The pipeline stops. No workarounds, no "I'll fix it later."
+- **Operator** — `run(storage, input_key, output_key)`. Universal interface.
+- **Registry** — `@REGISTRY.register`. Name-based discovery.
+- **Pipeline** — Chain operators with gate enforcement. Gates raise `GateError` on failure.
 
 ```python
-from agent_gates import OperatorABC, GateOperator, REGISTRY
+from agent_gates import GateOperator, REGISTRY
 
 @REGISTRY.register
 class CustomGate(GateOperator):
-    """Your project-specific quality check."""
     def check(self, storage: dict) -> tuple[bool, str]:
-        # Read your project context, evaluate semantically
         if meets_your_standards(storage):
             return (True, "")
-        return (False, "Explain what failed and why")
+        return (False, "What failed and why")
 ```
 
 ## Validation
 
-The diagnosis gate was validated via A/B test: debugging accuracy improved from 0/3 to 2/3 with diagnosis-first enforcement (N=3, Claude Sonnet). Small sample, but the direction is consistent with Tang et al.'s theoretical result that external signal beats greedy iteration.
+Small samples, consistent direction:
 
-The evaluate step (QC gate) was validated in a medical QA pipeline: win rate = 68.6% (p=0.02), Bradley-Terry strength Δβ=1.063 (p=0.01). Dose-response: Δ1→56%, Δ2→75%, Δ3→86%.
+- **Diagnosis gate** (A/B, Claude Sonnet, N=3): debugging accuracy 0/3 without → 2/3 with diagnosis-first enforcement. Consistent with Tang et al.'s theoretical result that external signal beats greedy iteration.
+- **QC gate** (medical QA pipeline, not a coding context): win rate 68.6% (p=0.02), Bradley-Terry Δβ=1.063 (p=0.01). Dose-response: 1 gate → 56%, 2 → 75%, 3 → 86% win rate.
+
+These are preliminary. The experiment we need: a controlled trial comparing gates-on vs gates-off on real codebases, measuring defect rate and velocity. If you run this on your codebase, [open an issue](https://github.com/zl190/agent-gates/issues) — we want the data.
 
 ## Roadmap
 
-- [x] Core operator pattern + 5 built-in gates
-- [x] Claude Code CLAUDE.md integration
-- [x] Hook scripts for Claude Code
-- [ ] LLM-evaluated gate mode (call model to assess semantically)
+- [x] Structural gate operators (5 built-in)
+- [x] LLMGate for semantic evaluation
+- [x] Claude Code integration (CLAUDE.md rules + hooks)
 - [ ] Cost tracking per gate invocation
 - [ ] RCT framework: gates-on vs gates-off measurement
 - [ ] VS Code / Cursor extension

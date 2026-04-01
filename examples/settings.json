@@ -3,7 +3,10 @@
     "PreToolUse": [
       {
         "matcher": "Edit",
-        "hooks": ["bash ./hooks/diagnosis-gate.sh"]
+        "hooks": [
+          "bash ./hooks/spec-gate.sh",
+          "bash ./hooks/diagnosis-gate.sh"
+        ]
       }
     ],
     "PostToolUse": [

@@ -1,7 +1,7 @@
 [project]
 name = "agent-gates"
 version = "0.1.0"
-description = "Semantic quality gates for AI coding agents. ~150 lines, not a framework."
+description = "Quality gates for AI coding agents. Structural enforcement + LLM-evaluated semantic checks."
 readme = "README.md"
 requires-python = ">=3.12"
 license = {text = "MIT"}
@@ -14,6 +14,15 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Topic :: Software Development :: Quality Assurance",
 ]
+
+[project.urls]
+Homepage = "https://github.com/zl190/agent-gates"
+Repository = "https://github.com/zl190/agent-gates"
+Issues = "https://github.com/zl190/agent-gates/issues"
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+llm = ["anthropic>=0.40"]
 
 [build-system]
 requires = ["hatchling"]

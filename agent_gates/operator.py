@@ -30,6 +30,11 @@ class GateOperator(OperatorABC):
             raise GateError(reason)
 
 
-class GateError(RuntimeError):
+class AgentGatesError(Exception):
+    """Base exception for agent-gates."""
+    pass
+
+
+class GateError(AgentGatesError):
     """Raised when a gate operator blocks the pipeline."""
     pass

@@ -1,6 +1,6 @@
 # agent-gates
 
-Semantic quality gates for AI coding agents. ~150 lines of Python.
+Quality gates for AI coding agents. Structural enforcement built in, semantic via LLMGate. ~150 lines of Python.
 
 ## Architecture
 
@@ -9,7 +9,7 @@ agent_gates/
   operator.py   — OperatorABC (universal interface) + GateOperator (enforcement)
   registry.py   — REGISTRY (name-based discovery)
   pipeline.py   — Pipeline (chain operators, gates block on failure)
-  gates.py      — 5 built-in gates: Spec, Test, Diagnosis, QC, Evidence
+  gates.py      — 5 structural gates + LLMGate for semantic evaluation
 hooks/          — Shell scripts for Claude Code hook integration
 examples/       — Example CLAUDE.md and settings.json for users
 ```

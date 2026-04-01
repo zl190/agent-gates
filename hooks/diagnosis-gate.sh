@@ -2,8 +2,7 @@
 # Diagnosis Gate — blocks edits to source files if no diagnosis exists.
 #
 # Usage: Add to .claude/settings.json as a PreToolUse hook on "Edit".
-# The hook checks whether a diagnosis file or storage entry exists
-# before allowing code edits. Skips non-source files.
+# Checks for a .diagnosis file with non-trivial content (>20 chars).
 #
 # Exit 0 = pass (allow edit), Exit 2 = block (with message on stderr)
 
@@ -25,15 +24,15 @@ esac
 # Check for diagnosis file in project root
 DIAGNOSIS_FILE=".diagnosis"
 if [[ -f "$DIAGNOSIS_FILE" ]]; then
-    # Diagnosis exists — check it has the "because" pattern
-    if grep -qi "because" "$DIAGNOSIS_FILE" 2>/dev/null; then
+    CONTENT=$(cat "$DIAGNOSIS_FILE" | tr -d '[:space:]')
+    if [[ ${#CONTENT} -ge 20 ]]; then
         exit 0
     fi
-    echo "Diagnosis file exists but doesn't explain root cause. Use format: 'Problem is X because Y'" >&2
+    echo "Diagnosis too short. Explain the root cause in detail (min 20 chars)." >&2
     exit 2
 fi
 
 echo "No diagnosis found. Before editing source code, write a diagnosis:" >&2
-echo "  echo 'Problem is [what] because [root cause]' > .diagnosis" >&2
+echo "  echo 'Problem is [what]. Root cause: [why]' > .diagnosis" >&2
 echo "This prevents fixing symptoms without understanding causes." >&2
 exit 2

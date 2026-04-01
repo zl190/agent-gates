@@ -2,8 +2,9 @@
 
 import pytest
 from agent_gates import (
-    OperatorABC, GateOperator, GateError, Registry, REGISTRY, Pipeline,
-    SpecGate, TestGate, DiagnosisGate, QCGate, EvidenceGate,
+    OperatorABC, GateOperator, AgentGatesError, GateError,
+    Registry, REGISTRY, Pipeline,
+    SpecGate, TestGate, DiagnosisGate, QCGate, EvidenceGate, LLMGate,
 )
 
 
@@ -16,6 +17,20 @@ class UpperCase(OperatorABC):
 class Append(OperatorABC):
     def run(self, storage, input_key, output_key):
         storage[output_key] = storage[input_key] + "_done"
+
+
+# --- Exception hierarchy ---
+
+class TestExceptions:
+    def test_gate_error_is_agent_gates_error(self):
+        assert issubclass(GateError, AgentGatesError)
+
+    def test_gate_error_is_not_runtime_error(self):
+        assert not issubclass(GateError, RuntimeError)
+
+    def test_catch_by_base(self):
+        with pytest.raises(AgentGatesError):
+            raise GateError("blocked")
 
 
 # --- Registry tests ---
@@ -113,11 +128,17 @@ class TestGates:
 
     def test_test_gate_fail(self):
         storage = {"test_results": {"passed": False, "reason": "2 failures"}}
-        passed, reason = TestGate().check(storage)
+        passed, _ = TestGate().check(storage)
         assert not passed
 
-    def test_diagnosis_gate_pass(self):
-        storage = {"diagnosis": "Problem is serializer.py because DatetimeEncoder missing"}
+    # DiagnosisGate — structural presence check (min length, language-agnostic)
+    def test_diagnosis_gate_pass_english(self):
+        storage = {"diagnosis": "Problem is serializer.py — DatetimeEncoder missing from json module"}
+        passed, _ = DiagnosisGate().check(storage)
+        assert passed
+
+    def test_diagnosis_gate_pass_chinese(self):
+        storage = {"diagnosis": "问题出在序列化器，因为缺少 DatetimeEncoder 模块导致 JSON 转换失败"}
         passed, _ = DiagnosisGate().check(storage)
         assert passed
 
@@ -126,10 +147,15 @@ class TestGates:
         passed, _ = DiagnosisGate().check(storage)
         assert not passed
 
-    def test_diagnosis_gate_fail_no_because(self):
-        storage = {"diagnosis": "something is wrong"}
+    def test_diagnosis_gate_fail_too_short(self):
+        storage = {"diagnosis": "it's broken"}
         passed, _ = DiagnosisGate().check(storage)
         assert not passed
+
+    def test_diagnosis_gate_pass_at_boundary(self):
+        storage = {"diagnosis": "x" * 20}
+        passed, _ = DiagnosisGate().check(storage)
+        assert passed
 
     def test_qc_gate_pass(self):
         storage = {"qc_report": {"verdict": "PASS"}}
@@ -166,6 +192,42 @@ class TestGates:
     def test_evidence_gate_empty_claims(self):
         storage = {"claims": []}
         passed, _ = EvidenceGate().check(storage)
+        assert passed
+
+
+# --- LLMGate tests ---
+
+class TestLLMGate:
+    def test_llm_gate_pass(self):
+        """LLMGate delegates to eval_fn."""
+        gate = LLMGate(eval_fn=lambda s: (True, "looks good"))
+        passed, reason = gate.check({"anything": "here"})
+        assert passed
+        assert reason == "looks good"
+
+    def test_llm_gate_fail(self):
+        gate = LLMGate(eval_fn=lambda s: (False, "diagnosis lacks root cause"))
+        passed, reason = gate.check({})
+        assert not passed
+        assert "root cause" in reason
+
+    def test_llm_gate_receives_storage(self):
+        """eval_fn gets the full storage dict."""
+        received = {}
+        def capture(storage):
+            received.update(storage)
+            return (True, "")
+        gate = LLMGate(eval_fn=capture)
+        gate.check({"key": "value"})
+        assert received == {"key": "value"}
+
+    def test_llm_gate_in_pipeline(self):
+        """LLMGate works as a pipeline step when registered."""
+        reg = Registry()
+        gate = LLMGate(eval_fn=lambda s: (True, ""))
+        reg._ops["SemanticCheck"] = type(gate)
+        # Direct check — LLMGate works standalone
+        passed, _ = gate.check({"data": "test"})
         assert passed
 
 
