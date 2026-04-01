@@ -2,17 +2,56 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Edit",
+        "matcher": "Edit|Write",
         "hooks": [
-          "bash ./hooks/spec-gate.sh",
-          "bash ./hooks/diagnosis-gate.sh"
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/hooks/spec-gate.sh",
+            "timeout": 5,
+            "statusMessage": "Checking spec gate..."
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/hooks/diagnosis-gate.sh",
+            "timeout": 5,
+            "statusMessage": "Checking diagnosis gate..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/hooks/test-gate.sh",
+            "timeout": 10,
+            "statusMessage": "Checking test gate..."
+          }
         ]
       }
     ],
-    "PostToolUse": [
+    "Stop": [
       {
-        "matcher": "Bash",
-        "hooks": ["bash ./hooks/test-gate.sh"]
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/hooks/completion-gate.sh",
+            "timeout": 5,
+            "statusMessage": "Checking for unfinished work..."
+          }
+        ]
+      }
+    ],
+    "TaskCompleted": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR\"/hooks/task-quality-gate.sh",
+            "timeout": 60,
+            "statusMessage": "Running quality gate..."
+          }
+        ]
       }
     ]
   }

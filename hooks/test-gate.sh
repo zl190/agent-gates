@@ -1,28 +1,30 @@
 #!/usr/bin/env bash
-# Test Gate — warns after bash commands if tests haven't been run.
+# Test Gate — blocks git commits if tests haven't passed recently.
 #
-# Usage: Add to .claude/settings.json as a PostToolUse hook on "Bash".
-# Checks whether the last bash command was a git commit and whether
-# tests were run in this session.
-#
-# Exit 0 = pass, Exit 2 = block (with message on stderr)
+# Claude Code PreToolUse hook on Bash. Reads JSON from stdin.
+# Only triggers on git commit commands.
+# Exit 0 = allow, Exit 2 = block
 
 set -euo pipefail
 
-COMMAND="${CLAUDE_TOOL_INPUT_COMMAND:-}"
+INPUT=$(cat)
+TOOL_NAME=$(echo "$INPUT" | jq -r '.tool_name // empty')
+COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // empty')
 
-# Only check on git commit commands
+# Only gate Bash tool
+if [[ "$TOOL_NAME" != "Bash" ]]; then
+    exit 0
+fi
+
+# Only check git commit commands
 case "$COMMAND" in
-    *"git commit"*)
-        ;;
-    *)
-        exit 0 ;;
+    *"git commit"*) ;;
+    *) exit 0 ;;
 esac
 
-# Check for test result marker
+# Check for test result marker (within last 10 minutes)
 TEST_MARKER=".test-passed"
 if [[ -f "$TEST_MARKER" ]]; then
-    # Tests were run — check recency (within last 10 minutes)
     if [[ "$(uname)" == "Darwin" ]]; then
         AGE=$(( $(date +%s) - $(stat -f %m "$TEST_MARKER") ))
     else

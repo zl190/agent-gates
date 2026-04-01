@@ -1,0 +1,23 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit",
+        "hooks": [
+          {
+            "type": "agent",
+            "prompt": "Read .diagnosis in the project root. Evaluate whether it identifies a root cause (not just symptoms). A good diagnosis explains WHY the bug happens, not just WHAT is broken. If the diagnosis is missing or only describes symptoms, exit 2 with feedback. If it identifies a plausible root cause, exit 0.",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "prompt",
+        "prompt": "Review Claude's last message. Are there any TODO, FIXME, incomplete implementations, or promised follow-ups that weren't delivered? Answer yes to block (force continue) or no to allow stopping.\n\n$ARGUMENTS",
+        "timeout": 15
+      }
+    ]
+  }
+}

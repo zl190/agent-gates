@@ -32,10 +32,33 @@ cp examples/CLAUDE.md .claude/CLAUDE.md
 
 ### Option B: Claude Code hooks (enforced)
 
+Hooks read JSON from stdin per the [Claude Code hooks protocol](https://code.claude.com/docs/en/hooks) and block actions via exit code 2.
+
 ```bash
 cp -r hooks/ ./hooks/
 # Add to .claude/settings.json — see examples/settings.json
 ```
+
+Seven hooks across three lifecycle events:
+
+| Hook | Event | Blocks |
+|------|-------|--------|
+| `spec-gate.sh` | PreToolUse (Edit/Write) | No spec file |
+| `diagnosis-gate.sh` | PreToolUse (Edit) | No diagnosis |
+| `test-gate.sh` | PreToolUse (Bash) | Tests not run before commit |
+| `completion-gate.sh` | Stop | TODO/FIXME in last message |
+| `task-quality-gate.sh` | TaskCompleted | Failing tests |
+
+For **semantic** evaluation (LLM-evaluated, not string matching), use Claude Code's native `agent` or `prompt` hook types — see [`examples/semantic-hooks.json`](examples/semantic-hooks.json):
+
+```json
+{
+  "type": "agent",
+  "prompt": "Read .diagnosis and evaluate whether it identifies a root cause, not just symptoms. Exit 2 if insufficient."
+}
+```
+
+This spawns a full agent with file access to verify your gate condition. No Python required.
 
 ### Option C: Python library
 
@@ -136,11 +159,26 @@ Small samples, consistent direction:
 
 These are preliminary. The experiment we need: a controlled trial comparing gates-on vs gates-off on real codebases, measuring defect rate and velocity. If you run this on your codebase, [open an issue](https://github.com/zl190/agent-gates/issues) — we want the data.
 
+## Architecture
+
+```
+agent-gates (evaluation logic)     Claude Code (enforcement engine)
+├── SpecGate                       ├── PreToolUse hooks
+├── DiagnosisGate                  ├── PostToolUse hooks
+├── TestGate          ←→           ├── Stop hooks
+├── QCGate                         ├── TaskCompleted hooks
+├── EvidenceGate                   ├── prompt/agent hook types
+└── LLMGate                        └── 31 lifecycle events
+```
+
+agent-gates defines **what to check**. Claude Code hooks define **when and how to enforce**. Use them together or independently.
+
 ## Roadmap
 
 - [x] Structural gate operators (5 built-in)
-- [x] LLMGate for semantic evaluation
-- [x] Claude Code integration (CLAUDE.md rules + hooks)
+- [x] LLMGate for semantic evaluation (Python)
+- [x] Claude Code hooks — stdin JSON protocol, 5 hooks across 3 lifecycle events
+- [x] Semantic hook examples — native `agent`/`prompt` hook types
 - [ ] Cost tracking per gate invocation
 - [ ] RCT framework: gates-on vs gates-off measurement
 - [ ] VS Code / Cursor extension
